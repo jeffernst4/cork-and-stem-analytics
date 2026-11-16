@@ -7,3 +7,9 @@ sources:
     tables:
       - name: toast_items
         description: Item sales data from Toast
+      - name: toast_orders
+        description: One row per order
+      - name: toast_discounts
+        description: Discount lookup 
+      - name: toast_sales_categories
+        description: Sales categories lookup
