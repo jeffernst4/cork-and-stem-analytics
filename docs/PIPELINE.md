@@ -9,7 +9,7 @@ Toast   HoneyBook   WineView   Shopify*   DoorDash*
                   │  Python ingestion scripts (incremental, daily)
                   ▼
 BigQuery raw tables (one per source, partitioned by date)
-                  │  dbt build (staging → intermediate → marts)
+                  │  dbt build (src → staging → marts)
                   ▼
 BigQuery mart tables (transactions, customers, trends)
                   │  extract refresh / live connection
@@ -56,14 +56,17 @@ Other ideas (not well formulated):
 
 ## 1. Ingestion
 
-One Python script per source (Toast: `scripts/ingest_toast.py`). Extract and load only; no cleaning. Stores each record as raw JSON in `raw_data_sources`.
+One Python script per source (Toast: `scripts/ingest_toast.py`). Extract and load only; no cleaning. Stores each record as one row of raw JSON (BigQuery `JSON` type) in `raw_data_sources`; dbt does the flattening later.
 
 Toast raw tables:
-- **Daily, by business date:** `orders`, `time_entries`, `shifts`.
-  1. Read the last loaded date: `SELECT MAX(business_date) FROM raw.<table>`.
+- **Daily, by business date:** `toast_orders` (`business_date`, `order_guid`, `order_json`, `loaded_at`), partitioned by `business_date`.
+  1. Read the last loaded date: `SELECT MAX(business_date) FROM raw_data_sources.toast_orders`.
   2. Re-pull from that date through yesterday (orders change after close: tips, voids, refunds).
   3. Delete that date range, then append. Re-runs never create duplicates.
-- **Lookups, full replace each run (`WRITE_TRUNCATE`):** `menus`, `revenue_centers`, `dining_options`, `sales_categories`, `discounts`, `jobs`, `employees`, `restaurant` (timezone).
+  - Checks, selections, payments and applied discounts are nested inside `order_json`, not separate tables.
+- **Lookups, full replace each run (`WRITE_TRUNCATE`):** `toast_sales_categories`, `toast_discounts` (`guid`, `record_json`, `loaded_at`).
+- **Flags:** `--start` (first run / backfill), `--end` (default: yesterday), `--dry-run` (write to `toast_samples/` instead of BigQuery), `--no-lookup` (orders only).
+- **Later:** `time_entries`, `shifts` (daily); `menus`, `revenue_centers`, `dining_options`, `jobs`, `employees`, `restaurant` (lookups).
 
 Requirements:
 - **Credentials:** GCP service account key and Toast API credentials, stored as GitHub secrets/`.env`.
@@ -72,10 +75,15 @@ Requirements:
 
 ## 2. Cleaning and transformation (dbt)
 
-- **Staging:** flatten raw JSON, rename and type columns, drop voided/deleted records, convert UTC timestamps to local time. Toast: `stg_toast_orders`, `stg_toast_selections` (line items), `stg_toast_payments`, `stg_toast_time_entries`, `stg_toast_shifts`, plus one staging model per lookup.
+- **Source cleaning (`models/src/toast/`):** one model per grain; flatten raw JSON, rename and type columns; keep voided/deleted as flags.
+  - From `toast_orders`: `src_toast_orders`, `src_toast_selections` (line items), `src_toast_applied_discounts`.
+  - From lookups: `src_toast_sales_categories`, `src_toast_discounts`.
+  - Later: payments, time entries, shifts and the other lookups, once ingested.
+  - `src_toast_items` reads the old `toast_items` export, not the API tables.
+- **Staging (`models/staging/`):** joins and business logic; drop voided/deleted records.
 - **Marts:**
-  - **Orders:** daily sales by revenue center, dining option and sales category; item sales; discounts. Add Toast to `daily_sales_summary`.
-  - **Employees:** sales per server (order server GUID → `employees` → `jobs`); hours worked (time entries) vs scheduled (shifts) vs sales by hour.
+  - **Orders:** daily sales by sales category; members vs non-members (discounts); orders by weekday × hour. Add Toast to `daily_sales_summary`. Later: revenue center, dining option.
+  - **Employees (later, needs `employees`, `jobs`, `time_entries`, `shifts`):** sales per server (order server GUID → `employees` → `jobs`); hours worked (time entries) vs scheduled (shifts) vs sales by hour.
 - **Incremental models:** large models use `materialized='incremental'` with a `unique_key` and an `is_incremental()` filter.
 - **Tests:** `unique` / `not_null` on order GUIDs and other keys.
 
@@ -108,7 +116,7 @@ The same pipeline supports this. It needs new tables and dbt models, not a new a
 
 # TODOs: 
 - [x] set up basic Tableau visualizations with daily transactions that already exist (daily_sales_summary)
-- [ ] work on building and testing the pipeline (just with Toast, for now)
+- [ ] work on building a basic pipeline (just with Toast, for now)
    + exploration:
       + correct connection to Toast through the API 
       + what data is available with Toast
@@ -118,16 +126,17 @@ The same pipeline supports this. It needs new tables and dbt models, not a new a
       + narrow down to three top insights to do at first 
         -> do first: orders by categories, heatmap of popular times/days, member vs non member check volumes (maybe what they order too?)
       + plan out what tables and scripts are needed and how they will be used, what final visuals will they yield 
-   - data ingestion scripts and basic cleaning: 
+   + data ingestion scripts and basic cleaning/unnesting: 
       + incremental updates to big query -> ingestion script `scripts/ingest_toast.py`
-      - basic cleaning done in python scripts (after ingestion)
-   - dbt models for transformations to prepare for Tableau 
-   - set up table with Tableau
-   - workflow script(s) through GHA -> a cron job of the entire pipeline
+      + add sources in dbt (.yml file in `src/`)
+      + flatten JSONs and prepare src tables (.sql files in `src/toast/`) 
+   - dbt models for transformations to prepare for Tableau (staging and marts)
+   - set up visualizations with Tableau
    - testing 
-   - done criteria: automatic data ingestion, dbt transformations, and updates in Tableau (3 most important for now)
-- [ ] simplify the tables and tables diagram
-    - i don't think i need all of them since sometimes they are nested inside other tables (ex: orders and checks)
+- [x] simplify the tables and tables diagram
+    + represent the nesting not as separate tables (ex: orders and checks)
+- [ ] automate through GHA -> workflow scripts on a cron job
+- [ ] update `README.md`
 - [ ] expand to other Toast insights
 - [ ] expland to other sources
    - clean up final sources (still get confused on which to leave/delete)
