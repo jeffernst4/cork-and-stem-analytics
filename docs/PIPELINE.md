@@ -76,7 +76,11 @@ Requirements:
 ## 2. Cleaning and transformation (dbt)
 
 - **Source cleaning (`models/src/toast/`):** one model per grain; flatten raw JSON, rename and type columns; keep voided/deleted as flags.
-  - From `toast_orders`: `src_toast_orders`, `src_toast_selections` (line items), `src_toast_applied_discounts`.
+  - From `toast_orders`:
+    - `src_toast_orders`: one row per order; timestamps (UTC), guests, source, revenue center/dining option/server GUIDs. No amounts.
+    - `src_toast_checks`: one row per check; amount, tax, tip (summed from payments), total, payment status.
+    - `src_toast_selections`: one row per line item; quantity, price, sales category GUID, item-level `discount_guids` array.
+    - Not yet flattened: check-level applied discounts (`checks[].appliedDiscounts`); add `src_toast_applied_discounts` if member discounts apply at the check level.
   - From lookups: `src_toast_sales_categories`, `src_toast_discounts`.
   - Later: payments, time entries, shifts and the other lookups, once ingested.
   - `src_toast_items` reads the old `toast_items` export, not the API tables.
