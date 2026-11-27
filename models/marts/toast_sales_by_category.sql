@@ -1,22 +1,26 @@
 WITH
+selections AS (
+    SELECT
+        business_date,
+        sales_category,
+        pre_discount_price,
+        discount_amount,
+        price
+    FROM {{ ref('stg_toast_selections') }}
+),
 
-    toast_items AS (
-        SELECT
-            sales_category,
-            qty_sold,
-            net_item_amt
-        FROM {{ ref('src_toast_items') }}
-    ),
-
-    final AS (
-        SELECT
-            sales_category,
-            SUM(qty_sold) AS total_qty_sold,
-            SUM(net_item_amt) AS total_net_sales
-        FROM toast_items
-        GROUP BY sales_category
-    )
+final AS (
+    SELECT
+        business_date AS sales_date,
+        DATE_TRUNC(business_date - 1, WEEK) + 1 AS sales_week,
+        DATE_TRUNC(business_date, MONTH) AS sales_month,
+        sales_category,
+        SUM(pre_discount_price) AS gross_sales,
+        SUM(discount_amount) AS total_discounts,
+        SUM(price) AS net_sales
+    FROM selections
+    GROUP BY sales_date, sales_week, sales_month, sales_category
+)
 
 SELECT *
 FROM final
-ORDER BY total_net_sales DESC
