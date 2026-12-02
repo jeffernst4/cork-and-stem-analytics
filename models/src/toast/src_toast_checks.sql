@@ -18,7 +18,8 @@ WITH
             ) AS tip_amount,
             
             CAST(JSON_VALUE(chk, '$.totalAmount') AS FLOAT64) AS total_amount,
-            JSON_VALUE(chk, '$.paymentStatus') AS payment_status, 
+            JSON_VALUE(chk, '$.paymentStatus') AS payment_status,
+            JSON_VALUE(chk, '$.appliedLoyaltyInfo.guid') IS NOT NULL AS has_loyalty_info,
             CAST(JSON_VALUE(chk, '$.voided') AS BOOL) AS is_voided,
             CAST(JSON_VALUE(chk, '$.deleted') AS BOOL) AS is_deleted,
             loaded_at
