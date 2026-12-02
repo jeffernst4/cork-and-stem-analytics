@@ -29,6 +29,7 @@ From Toast endpoints (`scripts/explore_toast.py`).
 **First Priorities:**
 - Sales by sales category (Wine, Food, Flowers, Events ...), from line items
   - Raw tables: `orders`, `sales_categories`
+  - Note: maybe this needs to be revenue centers actually, no event or membership cat
 - Members vs non members check size and share, orders by categories 
   - Raw tables: `orders`, `discounts`, `sales_categories`
 - Heatmap of busiest times and days based on orders
@@ -134,7 +135,7 @@ The same pipeline supports this. It needs new tables and dbt models, not a new a
       + incremental updates to big query -> ingestion script `scripts/ingest_toast.py`
       + add sources in dbt (.yml file in `src/`)
       + flatten JSONs and prepare src tables (.sql files in `src/toast/`) 
-   - dbt models for transformations to prepare for Tableau (staging and marts)
+   + dbt models (staging and marts) and basic visualizations (in sheets)
    - set up visualizations with Tableau
    - testing 
 - [x] simplify the tables and tables diagram
